@@ -85,8 +85,8 @@ public class ImageClassifierHelper : Object,
         var modelName =
             CurrentModel switch
             {
-                ModelEfficientnetV0 => "efficientnet-lite0.tflite",
-                ModelEfficientnetV2 => "efficientnet-lite2.tflite",
+                ModelEfficientnetV0 => "efficientnet_lite0.tflite",
+                ModelEfficientnetV2 => "efficientnet_lite2.tflite",
                 _ => "mobilenetv0.tflite"
             };
 

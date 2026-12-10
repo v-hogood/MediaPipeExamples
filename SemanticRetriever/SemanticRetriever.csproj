@@ -28,10 +28,10 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <PackageReference Include="MediaPipeTasksRetrieval.Android" Version="1.2.0" />
+    <PackageReference Include="MediaPipeTasksRetrieval.Android" Version="1.2.3" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-    <PackageReference Include="MediaPipeTasksRetrieval.iOS" Version="1.2.0" />
+    <PackageReference Include="MediaPipeTasksRetrieval.iOS" Version="1.2.3" />
   </ItemGroup>
 
   <ItemGroup>

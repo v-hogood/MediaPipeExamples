@@ -4,7 +4,7 @@ using UIKit;
 namespace SemanticRetriever;
 
 [Register("AppDelegate")]
-public class AppDelegate: UIApplicationDelegate
+public class AppDelegate : UIApplicationDelegate
 {
     override public bool FinishedLaunching(
         UIApplication application,

@@ -28,11 +28,11 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <PackageReference Include="MediaPipeTasksDecision.Android" Version="1.2.0" />
+    <PackageReference Include="MediaPipeTasksDecision.Android" Version="1.2.3" />
     <PackageReference Include="Xamarin.Google.Android.Material" Version="1.14.0.6" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-    <PackageReference Include="MediaPipeTasksDecision.iOS" Version="1.2.0" />
+    <PackageReference Include="MediaPipeTasksDecision.iOS" Version="1.2.3" />
   </ItemGroup>
 
   <ItemGroup>

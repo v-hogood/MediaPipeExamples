@@ -28,13 +28,13 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <PackageReference Include="MediaPipeTasksVision.Android" Version="1.2.0" />
+    <PackageReference Include="MediaPipeTasksVision.Android" Version="1.2.3" />
     <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.6.2" />
     <PackageReference Include="Xamarin.AndroidX.Camera.View" Version="1.6.2" />
     <PackageReference Include="Xamarin.AndroidX.Navigation.Fragment" Version="2.10.2" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-    <PackageReference Include="MediaPipeTasksVision.iOS" Version="1.2.0" />
+    <PackageReference Include="MediaPipeTasksVision.iOS" Version="1.2.3" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,7 +42,7 @@
   </ItemGroup>
 
   <Target Name="DownloadFiles" BeforeTargets="BeforeBuild">
-    <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/float32/1/efficientnet_lite0.tflite" DestinationFolder="Resources/Raw" DestinationFileName="efficientnet-lite0.tflite" />
-    <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite2/float32/1/efficientnet_lite2.tflite" DestinationFolder="Resources/Raw" DestinationFileName="efficientnet-lite2.tflite" />
+    <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite0/float32/1/efficientnet_lite0.tflite" DestinationFolder="Resources/Raw" />
+    <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/image_classifier/efficientnet_lite2/float32/1/efficientnet_lite2.tflite" DestinationFolder="Resources/Raw" />
   </Target>
 </Project>
