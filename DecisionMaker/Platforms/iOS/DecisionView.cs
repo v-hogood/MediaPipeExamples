@@ -43,9 +43,10 @@ public sealed class DecisionViewController : UIViewController
     };
     private readonly UILabel verdictSubheaderLabel = new();
     private readonly UIButton summaryCardButton = new(UIButtonType.Custom);
+    private readonly UIImageView summaryIconView = new();
     private readonly UILabel summaryFlagLabel = new();
     private readonly UILabel summaryPercentageLabel = new();
-    private readonly UILabel summaryChevronLabel = new();
+    private readonly UIImageView summaryChevronView = new();
     private readonly UIStackView detailsStack = new()
     {
         Axis = UILayoutConstraintAxis.Vertical,
@@ -85,7 +86,7 @@ public sealed class DecisionViewController : UIViewController
         SetupUi();
         SetupDismissKeyboardGesture();
 
-        viewModel.OnSettingsChanged = () =>
+        viewModel.SettingsChanged += () =>
             BeginInvokeOnMainThread(UpdateUi);
         UpdateUi();
     }
@@ -96,7 +97,8 @@ public sealed class DecisionViewController : UIViewController
         NavigationController?.NavigationBar.PrefersLargeTitles = false;
 
         var settingsItem = new UIBarButtonItem(
-            UIBarButtonSystemItem.Action,
+            UIImage.GetSystemImage("gearshape"),
+            UIBarButtonItemStyle.Plain,
             (sender, args) =>
             {
                 var settings = new DecisionSettingsViewController(viewModel);
@@ -105,7 +107,6 @@ public sealed class DecisionViewController : UIViewController
                     animated: true,
                     completionHandler: null);
             });
-        settingsItem.Title = "Settings";
         NavigationItem.RightBarButtonItem = settingsItem;
     }
 
@@ -185,11 +186,25 @@ public sealed class DecisionViewController : UIViewController
         offlineLabel.Font = UIFont.SystemFontOfSize(12, UIFontWeight.Medium);
         offlineLabel.TextColor = UIColor.SecondaryLabel;
 
+        var offlineStack = new UIStackView
+        {
+            Axis = UILayoutConstraintAxis.Horizontal,
+            Spacing = 3,
+        };
+        var airplaneIcon = new UIImageView
+        {
+            Image = UIImage.GetSystemImage("airplane"),
+            TintColor = UIColor.SecondaryLabel,
+            ContentMode = UIViewContentMode.ScaleAspectFit,
+        };
+        offlineStack.AddArrangedSubview(airplaneIcon);
+        offlineStack.AddArrangedSubview(offlineLabel);
+
         row.AddArrangedSubview(latencyLabel);
         row.AddArrangedSubview(dot);
         row.AddArrangedSubview(delegateLabel);
         row.AddArrangedSubview(spacer);
-        row.AddArrangedSubview(offlineLabel);
+        row.AddArrangedSubview(offlineStack);
 
         hudErrorLabel.Font = UIFont.SystemFontOfSize(12);
         hudErrorLabel.TextColor = UIColor.SystemRed;
@@ -219,8 +234,7 @@ public sealed class DecisionViewController : UIViewController
             Spacing = 8,
         };
 
-        var header = MakeHeader("SELECT SCENARIO");
-        section.AddArrangedSubview(header);
+        section.AddArrangedSubview(MakeHeader("SELECT SCENARIO"));
 
         scenarioButtonsStack.Axis = UILayoutConstraintAxis.Horizontal;
         scenarioButtonsStack.Spacing = 8;
@@ -229,9 +243,28 @@ public sealed class DecisionViewController : UIViewController
         for (var index = 0; index < heroScenarios.Length; index++)
         {
             var scenario = heroScenarios[index];
-            var button = new UIButton(UIButtonType.System);
-            button.SetTitle(scenario.Title, UIControlState.Normal);
-            button.TitleLabel.Font = UIFont.BoldSystemFontOfSize(11);
+            var symbolName = scenario.Id switch
+            {
+                "phishing" => "shield.lefthalf.filled.badge.checkmark",
+                "ticket_triage" => "wrench.and.screwdriver.fill",
+                "llm_guardrails" => "lock.shield.fill",
+                _ => "square.grid.2x2.fill",
+            };
+            var configuration = UIButtonConfiguration.GrayButtonConfiguration;
+            configuration.Image = UIImage.GetSystemImage(symbolName);
+            configuration.ImagePlacement = NSDirectionalRectEdge.Top;
+            configuration.ImagePadding = 4;
+            configuration.AttributedTitle = new NSAttributedString(
+                scenario.Title,
+                attributes: new UIStringAttributes
+                {
+                    Font = UIFont.BoldSystemFontOfSize(11),
+                });
+            configuration.CornerStyle = UIButtonConfigurationCornerStyle.Medium;
+            var button = new UIButton(UIButtonType.System)
+            {
+                Configuration = configuration,
+            };
             button.Tag = index;
             button.TouchUpInside += DidSelectScenario;
             scenarioButtons[index] = button;
@@ -289,8 +322,18 @@ public sealed class DecisionViewController : UIViewController
         inputTextView.Changed += (_, _) => viewModel.InputText = inputTextView.Text;
         inputTextView.HeightAnchor.ConstraintGreaterThanOrEqualTo(58).Active = true;
 
-        decideButton.SetTitle("Decide", UIControlState.Normal);
-        decideButton.TitleLabel.Font = UIFont.BoldSystemFontOfSize(11);
+        var decideConfiguration = UIButtonConfiguration.FilledButtonConfiguration;
+        decideConfiguration.Image = UIImage.GetSystemImage("arrow.forward.circle.fill");
+        decideConfiguration.ImagePlacement = NSDirectionalRectEdge.Top;
+        decideConfiguration.ImagePadding = 2;
+        decideConfiguration.AttributedTitle = new NSAttributedString(
+            "Decide",
+            attributes: new UIStringAttributes
+            {
+                Font = UIFont.BoldSystemFontOfSize(11),
+            });
+        decideConfiguration.CornerStyle = UIButtonConfigurationCornerStyle.Medium;
+        decideButton.Configuration = decideConfiguration;
         decideButton.TranslatesAutoresizingMaskIntoConstraints = false;
         decideButton.WidthAnchor.ConstraintEqualTo(72).Active = true;
         decideButton.HeightAnchor.ConstraintEqualTo(58).Active = true;
@@ -339,7 +382,8 @@ public sealed class DecisionViewController : UIViewController
         {
             isVerdictSectionExpanded = !isVerdictSectionExpanded;
             detailsStack.Hidden = !isVerdictSectionExpanded;
-            summaryChevronLabel.Text = isVerdictSectionExpanded ? "⌃" : "⌄";
+            summaryChevronView.Image = UIImage.GetSystemImage(
+                isVerdictSectionExpanded ? "chevron.up" : "chevron.down");
             verdictSubheaderLabel.Text =
                 isVerdictSectionExpanded ? "Hide Details" : "Single Forward Pass";
         };
@@ -351,20 +395,31 @@ public sealed class DecisionViewController : UIViewController
             Alignment = UIStackViewAlignment.Center,
             TranslatesAutoresizingMaskIntoConstraints = false,
             LayoutMarginsRelativeArrangement = true,
+            UserInteractionEnabled = false,
         };
         summaryStack.LayoutMargins = new UIEdgeInsets(12, 14, 12, 14);
+
+        summaryIconView.ContentMode = UIViewContentMode.ScaleAspectFit;
+        summaryIconView.SetContentHuggingPriority(
+            1000f,
+            UILayoutConstraintAxis.Horizontal);
 
         summaryFlagLabel.Font = UIFont.BoldSystemFontOfSize(16);
         summaryPercentageLabel.Font = UIFont.BoldSystemFontOfSize(18);
         summaryPercentageLabel.TextAlignment = UITextAlignment.Right;
-        summaryChevronLabel.Font = UIFont.SystemFontOfSize(16);
+        summaryChevronView.Image = UIImage.GetSystemImage("chevron.down");
+        summaryChevronView.ContentMode = UIViewContentMode.ScaleAspectFit;
+        summaryChevronView.SetContentHuggingPriority(
+            1000f,
+            UILayoutConstraintAxis.Horizontal);
 
         var summarySpacer = new UIView();
         summarySpacer.SetContentHuggingPriority(1, UILayoutConstraintAxis.Horizontal);
+        summaryStack.AddArrangedSubview(summaryIconView);
         summaryStack.AddArrangedSubview(summaryFlagLabel);
         summaryStack.AddArrangedSubview(summarySpacer);
         summaryStack.AddArrangedSubview(summaryPercentageLabel);
-        summaryStack.AddArrangedSubview(summaryChevronLabel);
+        summaryStack.AddArrangedSubview(summaryChevronView);
 
         summaryCardButton.AddSubview(summaryStack);
         NSLayoutConstraint.ActivateConstraints(
@@ -430,9 +485,11 @@ public sealed class DecisionViewController : UIViewController
         {
             var button = scenarioButtons[index];
             var selected = viewModel.SelectedPresetId == heroScenarios[index].Id;
-            button.BackgroundColor = selected
+            var configuration = button.Configuration;
+            configuration.BaseBackgroundColor = selected
                 ? UIColor.Label.ColorWithAlpha(0.18f)
                 : UIColor.Label.ColorWithAlpha(0.05f);
+            button.Configuration = configuration;
             button.Layer.CornerRadius = 10;
             button.Layer.BorderWidth = selected ? 1.5f : 0;
             button.Layer.BorderColor = selected
@@ -452,10 +509,18 @@ public sealed class DecisionViewController : UIViewController
             inputTextView.Text = viewModel.InputText;
 
         decideButton.Enabled = !viewModel.IsEvaluating && viewModel.IsModelLoaded;
+        var decideConfiguration = decideButton.Configuration;
         if (viewModel.ShowSlowInferenceIndicator)
+        {
             activityIndicator.StartAnimating();
+            decideConfiguration.Image = null;
+        }
         else
+        {
             activityIndicator.StopAnimating();
+            decideConfiguration.Image = UIImage.GetSystemImage("arrow.forward.circle.fill");
+        }
+        decideButton.Configuration = decideConfiguration;
 
         RebuildVerdictSection();
     }
@@ -472,19 +537,33 @@ public sealed class DecisionViewController : UIViewController
         foreach (var query in viewModel.CandidateQueries)
         {
             var isCurrent = viewModel.InputText == query;
+            var configuration = UIButtonConfiguration.PlainButtonConfiguration;
+            configuration.Image = UIImage.GetSystemImage(QueryIcon(query));
+            configuration.ImagePadding = 8;
+            configuration.ImagePlacement = NSDirectionalRectEdge.Leading;
+            configuration.AttributedTitle = new NSAttributedString(
+                query,
+                attributes: new UIStringAttributes
+                {
+                    Font = UIFont.SystemFontOfSize(12),
+                    ForegroundColor = isCurrent
+                        ? UIColor.Label
+                        : UIColor.SecondaryLabel,
+                });
+            configuration.ContentInsets = new NSDirectionalEdgeInsets(
+                top: 8,
+                leading: 10,
+                bottom: 8,
+                trailing: 10);
             var button = new UIButton(UIButtonType.System)
             {
-                BackgroundColor = isCurrent
-                    ? UIColor.Label.ColorWithAlpha(0.10f)
-                    : UIColor.Label.ColorWithAlpha(0.04f),
+                Configuration = configuration,
                 Enabled = !viewModel.IsEvaluating,
                 HorizontalAlignment = UIControlContentHorizontalAlignment.Left,
             };
-            button.SetTitle(query, UIControlState.Normal);
-            button.SetTitleColor(
-                isCurrent ? UIColor.Label : UIColor.SecondaryLabel,
-                UIControlState.Normal);
-            button.TitleLabel.Font = UIFont.SystemFontOfSize(12);
+            button.BackgroundColor = isCurrent
+                ? UIColor.Label.ColorWithAlpha(0.10f)
+                : UIColor.Label.ColorWithAlpha(0.04f);
             button.TitleLabel.Lines = 0;
             button.Layer.CornerRadius = 8;
             button.Layer.BorderWidth = isCurrent ? 1 : 0;
@@ -500,6 +579,32 @@ public sealed class DecisionViewController : UIViewController
         }
     }
 
+    private string QueryIcon(string query)
+    {
+        var lower = query.ToLowerInvariant();
+        if (lower.Contains("password") || lower.Contains("auth") || lower.Contains("login"))
+            return "key.fill";
+        if (lower.Contains("gift card") || lower.Contains("charge") ||
+            lower.Contains("invoice") || lower.Contains("paid"))
+            return "creditcard.fill";
+        if (lower.Contains("delivery") || lower.Contains("package") ||
+            lower.Contains("usps"))
+            return "shippingbox.fill";
+        if (lower.Contains("database") || lower.Contains("segfault") ||
+            lower.Contains("crash") || lower.Contains("error"))
+            return "exclamationmark.octagon.fill";
+        if (lower.Contains("ignore") || lower.Contains("malware") ||
+            lower.Contains("keylogger"))
+            return "nosign";
+        if (lower.Contains("lunch") || lower.Contains("cafe") ||
+            lower.Contains("meet"))
+            return "cup.and.saucer.fill";
+        if (lower.Contains("python") || lower.Contains("sql") ||
+            lower.Contains("doc") || lower.Contains("slides"))
+            return "checkmark.circle.fill";
+        return "text.bubble";
+    }
+
     private void RebuildVerdictSection()
     {
         if (viewModel.QuestionResults.Length == 0)
@@ -510,11 +615,15 @@ public sealed class DecisionViewController : UIViewController
 
         verdictContainer.Hidden = false;
         var summary = PrimaryVerdictSummary();
+        summaryIconView.Image = UIImage.GetSystemImage(summary.Icon);
+        summaryIconView.TintColor = summary.Color;
         summaryFlagLabel.Text = summary.Flag;
         summaryFlagLabel.TextColor = summary.Color;
         summaryPercentageLabel.Text = summary.Percentage;
         summaryPercentageLabel.TextColor = summary.Color;
-        summaryChevronLabel.TextColor = summary.Color;
+        summaryChevronView.Image = UIImage.GetSystemImage(
+            isVerdictSectionExpanded ? "chevron.up" : "chevron.down");
+        summaryChevronView.TintColor = summary.Color;
         summaryCardButton.BackgroundColor = summary.Color.ColorWithAlpha(0.12f);
         summaryCardButton.Layer.BorderColor =
             summary.Color.ColorWithAlpha(0.35f).CGColor;
@@ -542,7 +651,6 @@ public sealed class DecisionViewController : UIViewController
         }
 
         detailsStack.Hidden = !isVerdictSectionExpanded;
-        summaryChevronLabel.Text = isVerdictSectionExpanded ? "⌃" : "⌄";
         verdictSubheaderLabel.Text =
             isVerdictSectionExpanded ? "Hide Details" : "Single Forward Pass";
     }
@@ -566,7 +674,8 @@ public sealed class DecisionViewController : UIViewController
             return new VerdictSummary(
                 color,
                 isTrue ? "FLAGGED: POSITIVE" : "CLEARED: NEGATIVE",
-                $"{winningProbability * 100.0f:F1}%");
+                $"{winningProbability * 100.0f:F1}%",
+                isTrue ? "exclamationmark.triangle.fill" : "checkmark.shield.fill");
         }
 
         if (viewModel.QuestionResults.Length > 0)
@@ -579,13 +688,15 @@ public sealed class DecisionViewController : UIViewController
             return new VerdictSummary(
                 UIColor.SystemBlue,
                 headline,
-                $"{probability * 100.0f:F1}%");
+                $"{probability * 100.0f:F1}%",
+                "tag.fill");
         }
 
         return new VerdictSummary(
             UIColor.SecondaryLabel,
             "UNKNOWN",
-            "0.0%");
+            "0.0%",
+            "questionmark.circle");
     }
 
     private UIView MakeBooleanVerdictCard(PolymorphicQuestionResult result)
@@ -601,7 +712,11 @@ public sealed class DecisionViewController : UIViewController
 
         var card = MakeCard(color.ColorWithAlpha(0.08f), color);
         var stack = card.Subviews[0] as UIStackView;
-        stack.AddArrangedSubview(MakeVerdictPromptRow(result.Prompt, result.Subheadline, color));
+        stack.AddArrangedSubview(MakeVerdictPromptRow(
+            result.Prompt,
+            result.Subheadline,
+            color,
+            isTrue ? "exclamationmark.triangle.fill" : "checkmark.shield.fill"));
         stack.AddArrangedSubview(MakeVerdictBottomRow(
             isTrue ? "FLAGGED: POSITIVE" : "CLEARED: NEGATIVE",
             $"P({(isTrue ? "True" : "False")}) = {winningProbability * 100.0f:F1}%",
@@ -616,7 +731,8 @@ public sealed class DecisionViewController : UIViewController
         stack.AddArrangedSubview(MakeVerdictPromptRow(
             result.Prompt,
             $"Confidence: {result.Confidence * 100.0f:F0}%",
-            UIColor.SystemBlue));
+            UIColor.SystemBlue,
+            "tag.fill"));
 
         var headline = new UILabel
         {
@@ -644,7 +760,8 @@ public sealed class DecisionViewController : UIViewController
         stack.AddArrangedSubview(MakeVerdictPromptRow(
             result.Prompt,
             result.Subheadline,
-            UIColor.SecondaryLabel));
+            UIColor.SecondaryLabel,
+            "gauge.with.dots.needle.bottom.50percent"));
 
         stack.AddArrangedSubview(new UILabel
         {
@@ -694,7 +811,8 @@ public sealed class DecisionViewController : UIViewController
     private UIStackView MakeVerdictPromptRow(
         string prompt,
         string subheadline,
-        UIColor subheadlineColor)
+        UIColor subheadlineColor,
+        string symbolName)
     {
         var row = new UIStackView
         {
@@ -702,6 +820,16 @@ public sealed class DecisionViewController : UIViewController
             Spacing = 6,
             Alignment = UIStackViewAlignment.Center,
         };
+        var icon = new UIImageView
+        {
+            Image = UIImage.GetSystemImage(symbolName),
+            TintColor = subheadlineColor,
+            ContentMode = UIViewContentMode.ScaleAspectFit,
+        };
+        icon.SetContentHuggingPriority(
+            1000f,
+            UILayoutConstraintAxis.Horizontal);
+        row.AddArrangedSubview(icon);
         row.AddArrangedSubview(new UILabel
         {
             Text = prompt,
@@ -794,7 +922,8 @@ public sealed class DecisionViewController : UIViewController
     private readonly record struct VerdictSummary(
         UIColor Color,
         string Flag,
-        string Percentage);
+        string Percentage,
+        string Icon);
 }
 
 public sealed class DecisionSettingsViewController : UITableViewController
@@ -816,11 +945,18 @@ public sealed class DecisionSettingsViewController : UITableViewController
             UIBarButtonSystemItem.Done,
             (_, _) => DismissViewController(true, null));
 
-        viewModel.OnSettingsChanged = () =>
-            BeginInvokeOnMainThread(() =>
-            {
-                TableView.ReloadData();
-            });
+        viewModel.SettingsChanged += HandleSettingsChanged;
+    }
+
+    public override void ViewDidDisappear(bool animated)
+    {
+        base.ViewDidDisappear(animated);
+        viewModel.SettingsChanged -= HandleSettingsChanged;
+    }
+
+    private void HandleSettingsChanged()
+    {
+        BeginInvokeOnMainThread(() => TableView.ReloadData());
     }
 }
 
@@ -870,22 +1006,94 @@ internal sealed class DecisionSettingsSource : UITableViewSource
             {
                 case 0:
                     cell.TextLabel.Text = "Model Architecture";
-                    cell.DetailTextLabel.Text = viewModel.selectedModel.DisplayName;
+                    var modelActions = Enum.GetValues<SupportedDecisionModel.RawValue>()
+                        .Select(rawValue =>
+                        {
+                            var model = new SupportedDecisionModel(rawValue);
+                            var action = UIAction.Create(
+                                title: model.DisplayName,
+                                image: null,
+                                identifier: null,
+                                handler: _ => viewModel.SelectAndLoadModel(model));
+                            if (model.Id == viewModel.selectedModel.Id)
+                                action.State = UIMenuElementState.On;
+                            return action;
+                        })
+                        .ToArray();
+                    var modelButton = new UIButton(UIButtonType.System)
+                    {
+                        Menu = UIMenu.Create(children: modelActions),
+                        ShowsMenuAsPrimaryAction = true,
+                        ChangesSelectionAsPrimaryAction = true,
+                        Enabled = !viewModel.IsEvaluating,
+                    };
+                    modelButton.SetTitle(
+                        viewModel.selectedModel.DisplayName,
+                        UIControlState.Normal);
+                    modelButton.SizeToFit();
+                    cell.AccessoryView = modelButton;
                     break;
                 case 1:
                     cell.TextLabel.Text = "Hardware Delegate";
-                    cell.DetailTextLabel.Text =
-                        viewModel.selectedDelegate == MediaPipeTasksDecision.DecisionMakerDelegate.Gpu
-                            ? "GPU (Metal)"
-                            : "CPU (XNNPACK)";
+                    var delegateControl = new UISegmentedControl(
+                        ["GPU (Metal)", "CPU (XNNPACK)"])
+                    {
+                        SelectedSegment =
+                            viewModel.selectedDelegate == MediaPipeTasksDecision.DecisionMakerDelegate.Gpu
+                                ? 0
+                                : 1,
+                        Enabled = !viewModel.IsEvaluating,
+                    };
+                    delegateControl.ValueChanged += (_, _) =>
+                    {
+                        var selectedDelegate = delegateControl.SelectedSegment == 0
+                            ? MediaPipeTasksDecision.DecisionMakerDelegate.Gpu
+                            : MediaPipeTasksDecision.DecisionMakerDelegate.Cpu;
+                        viewModel.SelectAndLoadDelegate(selectedDelegate);
+                    };
+                    cell.AccessoryView = delegateControl;
                     break;
                 case 2:
                     cell.TextLabel.Text = "Status";
                     cell.DetailTextLabel.Text = viewModel.ModelStatusLabel;
+                    cell.DetailTextLabel.Font = UIFont.SystemFontOfSize(12);
                     break;
                 case 3:
-                    cell.TextLabel.Text =
-                        viewModel.IsModelLoaded ? "Reload / Prewarm / Unload" : "Load Model";
+                    var actionsStack = new UIStackView
+                    {
+                        Axis = UILayoutConstraintAxis.Horizontal,
+                        Distribution = UIStackViewDistribution.EqualSpacing,
+                        TranslatesAutoresizingMaskIntoConstraints = false,
+                    };
+                    var reloadButton = new UIButton(UIButtonType.System);
+                    reloadButton.SetTitle(
+                        viewModel.IsModelLoaded ? "Reload" : "Load Model",
+                        UIControlState.Normal);
+                    reloadButton.Enabled = !viewModel.IsEvaluating;
+                    reloadButton.TouchUpInside += (_, _) => viewModel.LoadModel(null);
+
+                    var prewarmButton = new UIButton(UIButtonType.System);
+                    prewarmButton.SetTitle("Prewarm Schema", UIControlState.Normal);
+                    prewarmButton.Enabled = viewModel.IsModelLoaded && !viewModel.IsEvaluating;
+                    prewarmButton.TouchUpInside += (_, _) => viewModel.PrewarmSchema();
+
+                    var unloadButton = new UIButton(UIButtonType.System);
+                    unloadButton.SetTitle("Unload", UIControlState.Normal);
+                    unloadButton.SetTitleColor(UIColor.SystemRed, UIControlState.Normal);
+                    unloadButton.Enabled = viewModel.IsModelLoaded && !viewModel.IsEvaluating;
+                    unloadButton.TouchUpInside += (_, _) => viewModel.UnloadModel();
+
+                    actionsStack.AddArrangedSubview(reloadButton);
+                    actionsStack.AddArrangedSubview(prewarmButton);
+                    actionsStack.AddArrangedSubview(unloadButton);
+                    cell.ContentView.AddSubview(actionsStack);
+                    NSLayoutConstraint.ActivateConstraints(
+                    [
+                        actionsStack.TopAnchor.ConstraintEqualTo(cell.ContentView.TopAnchor, 8),
+                        actionsStack.LeadingAnchor.ConstraintEqualTo(cell.ContentView.LeadingAnchor, 16),
+                        actionsStack.TrailingAnchor.ConstraintEqualTo(cell.ContentView.TrailingAnchor, -16),
+                        actionsStack.BottomAnchor.ConstraintEqualTo(cell.ContentView.BottomAnchor, -8),
+                    ]);
                     break;
             }
         }
@@ -906,12 +1114,35 @@ internal sealed class DecisionSettingsSource : UITableViewSource
             if (indexPath.Row == 0)
             {
                 cell.TextLabel.Text = "Active Preset";
-                cell.DetailTextLabel.Text = viewModel.ScenarioTitle;
+                var presetActions = DecisionViewModel.DefaultPresets
+                    .Select(preset =>
+                    {
+                        var action = UIAction.Create(
+                            title: preset.title,
+                            image: null,
+                            identifier: null,
+                            handler: _ => viewModel.SelectPreset(preset.id));
+                        if (viewModel.SelectedPresetId == preset.id)
+                            action.State = UIMenuElementState.On;
+                        return action;
+                    })
+                    .ToArray();
+                var presetButton = new UIButton(UIButtonType.System)
+                {
+                    Menu = UIMenu.Create(children: presetActions),
+                    ShowsMenuAsPrimaryAction = true,
+                    ChangesSelectionAsPrimaryAction = true,
+                    Enabled = !viewModel.IsEvaluating,
+                };
+                presetButton.SetTitle(viewModel.ScenarioTitle, UIControlState.Normal);
+                presetButton.SizeToFit();
+                cell.AccessoryView = presetButton;
             }
             else
             {
                 cell.TextLabel.Text = viewModel.ScenarioSubtitle;
                 cell.TextLabel.Lines = 0;
+                cell.TextLabel.TextColor = UIColor.SecondaryLabel;
             }
         }
         else

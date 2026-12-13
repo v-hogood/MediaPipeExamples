@@ -18,7 +18,8 @@ public class SceneDelegate: UIResponder, IUIWindowSceneDelegate
         var windowScene = scene as UIWindowScene;
         if (windowScene == null) return;
         Window = new UIWindow(windowScene: windowScene);
-        Window?.RootViewController = new DecisionViewController();
+        Window?.RootViewController =
+            new UINavigationController(new DecisionViewController());
         Window?.MakeKeyAndVisible();
     }
 }

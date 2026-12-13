@@ -1,9 +1,10 @@
-using Foundation;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
-using MediaPipeTasksDecision;
-using System.Text.Json;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Foundation;
+using MediaPipeTasksDecision;
+using ObjCRuntime;
 
 namespace DecisionMaker;
 
@@ -174,25 +175,25 @@ public struct PolymorphicQuestionResult
 // Observable ViewModel driving the MediaPipe Decision iOS sample app.
 public class DecisionViewModel
 {
-    public Action OnSettingsChanged;
+    public event Action SettingsChanged;
     public SupportedDecisionModel selectedModel = new(SupportedDecisionModel.RawValue.embeddinggemma2_270m);
     public MediaPipeTasksDecision.DecisionMakerDelegate selectedDelegate = MediaPipeTasksDecision.DecisionMakerDelegate.Gpu;
     public bool IsModelLoaded { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = false;
+        private set { field = value; SettingsChanged?.Invoke(); } } = false;
     public string ModelStatusLabel { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = "Initializing...";
+        private set { field = value; SettingsChanged?.Invoke(); } } = "Initializing...";
     public double LoadLatencyMs { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = 0;
+        private set { field = value; SettingsChanged?.Invoke(); } } = 0;
     public bool IsSchemaWarm { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = false;
+        private set { field = value; SettingsChanged?.Invoke(); } } = false;
     public double PrewarmLatencyMs { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = 0;
+        private set { field = value; SettingsChanged?.Invoke(); } } = 0;
     public double EvalLatencyMs { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = 0;
+        private set { field = value; SettingsChanged?.Invoke(); } } = 0;
     public bool IsEvaluating { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = false;
+        private set { field = value; SettingsChanged?.Invoke(); } } = false;
     public bool ShowSlowInferenceIndicator { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = false;
+        private set { field = value; SettingsChanged?.Invoke(); } } = false;
 
     public string SelectedPresetId = DecisionViewModel.defaultPresets[0].id;
     public string ScenarioTitle = DecisionViewModel.defaultPresets[0].title;
@@ -216,11 +217,11 @@ public class DecisionViewModel
     public bool IsSchemaSectionExpanded = false;
 
     public PolymorphicQuestionResult[] QuestionResults { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } } = [];
+        private set { field = value; SettingsChanged?.Invoke(); } } = [];
     public string RawJsonResult { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } }
+        private set { field = value; SettingsChanged?.Invoke(); } }
     public string ErrorMessage { get;
-        private set { field = value; OnSettingsChanged?.Invoke(); } }
+        private set { field = value; SettingsChanged?.Invoke(); } }
     
     private MediaPipeTasksDecision.DecisionMaker decision;
     private CancellationTokenSource activeEvaluationCts;
@@ -395,13 +396,13 @@ public class DecisionViewModel
         var nextNum = questions[questionIndex].Options.Length + 1;
         var label =
             questions[questionIndex].Type.rawValue == PolymorphicQuestionType.RawValue.score ? $"{nextNum}" : $"option_{nextNum}";
-        questions[questionIndex].Options.Append(
+        questions[questionIndex].Options = questions[questionIndex].Options.Append(
             new DecisionOptionItem(
                 label: label,
                 description: "Describe when this option applies.",
                 examples: "'Example input 1', 'Example input 2'"
             )
-        );
+        ).ToArray();
         questions[questionIndex].IsOptionsExpanded = true;
         IsSchemaWarm = false;
     }
@@ -493,7 +494,7 @@ public class DecisionViewModel
                 newQuestion = new PolymorphicQuestionSpec();
                 break;
         }
-        questions.Append(newQuestion);
+        questions = questions.Append(newQuestion).ToArray();
         IsSchemaSectionExpanded = true;
         IsSchemaWarm = false;
     }
@@ -510,7 +511,7 @@ public class DecisionViewModel
 
     public async Task EvaluateScenario()
     {
-        if (decision == null || !IsEvaluating)
+        if (decision == null || IsEvaluating)
             return;
         var trimmed = InputText.Trim();
         if (trimmed.Length == 0)
@@ -746,9 +747,9 @@ public class DecisionViewModel
         var data = Encoding.UTF8.GetBytes(rawJson);
         if (data == null)
             return [];
-        var root = JsonSerializer.Deserialize<Dictionary<string, object>>(utf8Json: data);
+        var root = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, Dictionary<string, object>>>>(utf8Json: data);
 
-        var resultsObj = root["results"] as Dictionary<string, object>;
+        var resultsObj = root["results"];
         PolymorphicQuestionResult[] outVal = [];
 
         foreach (var q in targetQuestions)
@@ -756,16 +757,16 @@ public class DecisionViewModel
             var qRes = resultsObj[q.Id] as Dictionary<string, object>;
             if (qRes == null)
                 continue;
-            var confidence = (float)(qRes["confidence"] ?? 0.0f);
+            var confidence = ((JsonElement?)qRes["confidence"])?.GetSingle() ?? 0.0f;
 
             switch (q.Type.rawValue)
             {
                 case PolymorphicQuestionType.RawValue.boolean: {
-                    var isTrue = (bool)(qRes["value"] ?? false);
+                    var isTrue = ((JsonElement?)qRes["value"])?.GetBoolean() ?? false;
                     var probTrue = Math.Min(
-                        Math.Max((float)(qRes["probability"] ?? 0.5f), 0.0f), 1.0f);
+                        Math.Max((((JsonElement?)qRes["probability"])?.GetSingle() ?? 0.5f), 0.0f), 1.0f);
                     var probFalse = Math.Min(Math.Max(1.0f - probTrue, 0.0f), 1.0f);
-                    outVal.Append(
+                    outVal = outVal.Append(
                         new PolymorphicQuestionResult()
                         {
                             QuestionId = q.Id,
@@ -783,43 +784,43 @@ public class DecisionViewModel
                                 new OptionProbabilityBar() { Label = "False (No)", Probability = probFalse }
                             ]
                         }
-                    );
+                    ).ToArray();
                 }
                 break;
                 case PolymorphicQuestionType.RawValue.choice: {
-                    var selectedKey = (string)(qRes["selected_key"] ?? "");
-                    var probsDict = (qRes["probabilities"] as Dictionary<string, object>) ?? new();
+                    var selectedKey = ((JsonElement?)qRes["selected_key"])?.GetString() ?? "";
+                    var probsDict = ((JsonElement?)qRes["probabilities"])?.Deserialize<Dictionary<string, object>>() ?? new();
                     OptionProbabilityBar[] bars = [];
                     foreach (var opt in q.Options)
                     {
-                        var num = probsDict[opt.Label];
+                        var num = ((JsonElement?)probsDict[opt.Label])?.GetSingle();
                         if (num != null)
                         {
-                            bars.Append(
+                            bars = bars.Append(
                                 new OptionProbabilityBar()
                                 {
                                     Label = opt.Label,
-                                    Probability = Math.Min(Math.Max((float)num, 0.0f), 1.0f)
+                                    Probability = Math.Min(Math.Max(num.Value, 0.0f), 1.0f)
                                 }
-                            );
+                            ).ToArray();
                         }
                     }
                     foreach (var (k, v) in probsDict)
                     {
                         if (!bars.Any(b => b.Label == k) && v != null)
                         {
-                            var num = (float)v;
-                            bars.Append(
+                            var num = ((JsonElement?)v)?.GetSingle();
+                            bars = bars.Append(
                                 new OptionProbabilityBar()
                                 {
                                     Label = k,
-                                    Probability = Math.Min(Math.Max(num, 0.0f), 1.0f)
+                                    Probability = Math.Min(Math.Max(num.Value, 0.0f), 1.0f)
                                 }
-                            );
+                            ).ToArray();
                          }
                     }
                     bars.Sort((a, b) => b.Probability.CompareTo(a.Probability));
-                    outVal.Append(
+                    outVal = outVal.Append(
                         new PolymorphicQuestionResult()
                         {
                             QuestionId = q.Id,
@@ -833,26 +834,26 @@ public class DecisionViewModel
                             Confidence = confidence,
                             Bars = bars
                         }
-                    );
+                    ).ToArray();
                 }
                 break;
                 case PolymorphicQuestionType.RawValue.score: {
-                    var expectedScore = (float)(qRes["expected_score"] ?? 0.0f);
-                    var selectedKey = (string)(qRes["selected_key"] ?? "");
-                    var probsArr = (float[])(qRes["probabilities"] ?? new());
+                    var expectedScore = ((JsonElement?)qRes["expected_score"])?.GetSingle() ?? 0.0f;
+                    var selectedKey = ((JsonElement?)qRes["selected_key"])?.GetString() ?? "";
+                    var probsArr = ((JsonElement?)qRes["probabilities"])?.Deserialize<float[]>() ?? [];
                     OptionProbabilityBar[] bars = [];
                     foreach (var (idx, num) in probsArr.Index())
                     {
                         var label = idx < 0 || idx >= q.Options.Length ? q.Options[idx].Label : $"Level {idx + 1}";
-                        bars.Append(
+                        bars = bars.Append(
                             new OptionProbabilityBar()
                             {
                                 Label = label,
                                 Probability = Math.Min(Math.Max(num, 0.0f), 1.0f)
                             }
-                        );
+                        ).ToArray();
                     }
-                    outVal.Append(
+                    outVal = outVal.Append(
                         new PolymorphicQuestionResult()
                         {
                             QuestionId = q.Id,
@@ -867,7 +868,7 @@ public class DecisionViewModel
                             Confidence = confidence,
                             Bars = bars
                         }
-                    );
+                    ).ToArray();
                 }
                 break;
             }
@@ -877,8 +878,6 @@ public class DecisionViewModel
 
     private (string, string) ResolveModelPath(SupportedDecisionModel model)
     {
-        var bundle = NSBundle.FromObject(obj: this) as NSBundle;
-
         // 1. Check Documents directory for user-dropped model bundles.
         var docsDir = NSFileManager.DefaultManager.GetUrls(directory: NSSearchPathDirectory.DocumentDirectory, domains: NSSearchPathDomain.User).First();
         if (docsDir != null)
@@ -891,9 +890,7 @@ public class DecisionViewModel
 
         // 2. Check app bundle for the specific requested model resource.
         var directPath =
-            bundle.PathForResource(name: model.ResourceName, ofType: model.ResourceExtension)
-            ?? NSBundle.MainBundle.PathForResource(name: model.ResourceName, ofType: model.ResourceExtension)
-            ?? bundle.PathForResource(name: "embeddinggemma-2-text-vision-440m", ofType: "litertlm")
+            NSBundle.MainBundle.PathForResource(name: model.ResourceName, ofType: model.ResourceExtension)
             ?? NSBundle.MainBundle.PathForResource(name: "embeddinggemma-2-text-vision-440m", ofType: "litertlm");
         if (directPath != null)
         {
@@ -904,8 +901,7 @@ public class DecisionViewModel
         // `embedding_gemma_v2_fake.litertlm`, stage it under a non-"fake" filename so the C++ loader
         // uses full SentencePiece tokenization instead of toy vocabulary mode.
         var fallbackPath =
-            bundle.PathForResource(name: "embedding_gemma_v2_fake", ofType: "litertlm")
-            ?? NSBundle.MainBundle.PathForResource(name: "embedding_gemma_v2_fake", ofType: "litertlm");
+            NSBundle.MainBundle.PathForResource(name: "embedding_gemma_v2_fake", ofType: "litertlm");
         if (fallbackPath == null)
         {
             throw new NSErrorException(new NSError(
@@ -1532,11 +1528,11 @@ public class DecisionViewModel
                                 "Apply rich text formatting such as bold, italics, bullet lists, or capitalization.",
                             examples:
                                 "'Make the entire first paragraph bold and capitalize the title', 'Convert these three lines into a bulleted list', 'Italicize the book title'"
-                        ),
+                        )
                     ]
-                ),
+                )
             ]
-        },
+        }
     ];
     public static ScenarioPreset[] DefaultPresets = [
         .. defaultPresets,

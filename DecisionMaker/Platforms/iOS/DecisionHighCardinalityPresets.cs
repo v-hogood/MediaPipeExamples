@@ -25,12 +25,7 @@ public class DecisionHighCardinalityPresets
     }
 
     public static ScenarioPreset[] All = [
-        CloudIncident20Preset,
-        EcommerceCatalog50Preset,
-        AssistantIntents100Preset,
-    ];
-
-    public static ScenarioPreset CloudIncident20Preset = new()
+    new ScenarioPreset()
     {
         id = "cloud_incident_20",
         title = "Cloud SRE Router (20 Options)",
@@ -257,9 +252,8 @@ public class DecisionHighCardinalityPresets
                 ]
             )
         ]
-    };
-
-    public static ScenarioPreset EcommerceCatalog50Preset = new()
+    },
+    new ScenarioPreset()
     {
         id = "ecommerce_catalog_50",
         title = "Retail Taxonomy (50 Options)",
@@ -677,9 +671,8 @@ public class DecisionHighCardinalityPresets
                 ]
             ),
         ]
-    };
-
-    public static ScenarioPreset AssistantIntents100Preset = new()
+    },
+    new ScenarioPreset()
     {
         id = "assistant_intents_100",
         title = "OS Action Router (100 Options)",
@@ -1294,9 +1287,10 @@ public class DecisionHighCardinalityPresets
                             "Level 3 (Immediate Real-Time): Live turn-by-turn navigation, active kitchen timers, or emergency SOS.",
                         examples:
                             "'Set a 15-minute pasta timer', 'Navigate home avoiding toll roads and share my live ETA'"
-                    ),
+                    )
                 ]
-            ),
+            )
         ]
-    };
+    }
+];
 }

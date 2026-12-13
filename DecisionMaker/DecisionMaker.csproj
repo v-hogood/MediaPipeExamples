@@ -44,5 +44,6 @@
     <DownloadFile SourceUrl="https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/main/embeddinggemma-2-text-270m.litertlm" DestinationFolder="Resources/Raw" />
     <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/decision_maker/laya/float32/laya_s256/latest/laya_s256.task" DestinationFolder="Resources/Raw" />
     <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/decision_maker/gliner/float16/gliner_s256/latest/gliner_s256.task" DestinationFolder="Resources/Raw" />
+    <DownloadFile SourceUrl="https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/main/embeddinggemma-2-text-vision-440m.litertlm" DestinationFolder="Resources/Raw" />
   </Target>
 </Project>
