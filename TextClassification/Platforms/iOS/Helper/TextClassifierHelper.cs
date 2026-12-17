@@ -6,33 +6,35 @@ namespace TextClassification;
 
 public class TextClassifierHelper
 {
-    private MPPTextClassifier textClassifier;
+    private TextClassifier textClassifier;
 
     public TextClassifierHelper(Model model)
     {
         var modelPath = model.ModelPath();
         if (modelPath == null) return;
-        NSError error;
         try
         {
-            textClassifier = new MPPTextClassifier(modelPath: modelPath, out error);
+            textClassifier = new TextClassifier(modelPath: modelPath);
         }
-        catch(Exception e)
+        catch(NSErrorException error)
         {
-            Console.WriteLine("TextClassifier init error: " + e.Message);
+            Console.WriteLine($"TextClassifier init error: {error}");
         }
     }
 
-    public MPPTextClassifierResult Classify(string text)
+    public TextClassifierResult Classify(string text)
     {
         if (textClassifier == null || text == null) return null;
-        NSError error;
-        var result = textClassifier.ClassifyText(text: text, out error);
-        if (error != null)
+        try
         {
-            Console.WriteLine("TextClassifier classify error: " + error);
+            var result = textClassifier.Classify(text: text);
+            return result;
         }
-        return result;
+        catch (NSErrorException error)
+        {
+            Console.WriteLine($"TextClassifier classify error: {error}");
+            return null;
+        }
     }
 
     public enum Model

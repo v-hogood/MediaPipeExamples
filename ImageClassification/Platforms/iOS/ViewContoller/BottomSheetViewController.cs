@@ -24,7 +24,7 @@ public partial class BottomSheetViewController : UIViewController
     public BottomSheetViewControllerDelegate Delegate;
 
     private const float normalCellHeight = 27;
-    private static MPPImageClassifierResult imageClassifierResult;
+    private static ImageClassifierResult imageClassifierResult;
 
     public float CollapsedHeight =>
         normalCellHeight * (float)InferenceConfigurationManager.SharedInstance.MaxResults;
@@ -49,7 +49,7 @@ public partial class BottomSheetViewController : UIViewController
         EnableOrDisableClicks();
     }
   
-    public void Update(string inferenceTimeString, MPPImageClassifierResult result)
+    public void Update(string inferenceTimeString, ImageClassifierResult result)
     {
         inferenceTimeLabel.Text = inferenceTimeString;
         imageClassifierResult = result;
@@ -155,7 +155,7 @@ partial class BottomSheetViewController : IUITableViewDataSource
     {
         var cell = tableView.DequeueReusableCell(identifier: "INFO_CELL") as InfoCell;
         var classification = imageClassifierResult?.ClassificationResult?.Classifications?.First();
-        if (classification == null || classification.Categories.Length <= indexPath.Row)
+        if (classification == null || classification.Categories.Count <= indexPath.Row)
         {
             cell.fieldNameLabel.Text = "--";
             cell.infoLabel.Text = "--";

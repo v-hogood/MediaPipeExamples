@@ -20,7 +20,7 @@
     <ApplicationVersion>1</ApplicationVersion>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">17.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">28.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -28,17 +28,17 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <PackageReference Include="MediaPipeTasksAudio.Android" Version="1.2.3" />
+    <PackageReference Include="MediaPipeTasksAudio.Android" Version="1.3.0" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-    <PackageReference Include="MediaPipeTasksAudio.iOS" Version="1.2.3" />
+    <PackageReference Include="MediaPipeTasksAudio.iOS" Version="1.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <MauiAsset Include="Resources\Raw\*.tflite" LogicalName="%(Filename).tflite" />
   </ItemGroup>
 
-  <Target Name="DownloadFiles" BeforeTargets="BeforeBuild">
+  <Target Name="DownloadFiles" BeforeTargets="BeforeBuild" Condition="!Exists('Resources/Raw/yamnet.tflite')">
     <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite" DestinationFolder="Resources/Raw" />
   </Target>
 </Project>

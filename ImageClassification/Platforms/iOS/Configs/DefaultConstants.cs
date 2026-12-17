@@ -1,6 +1,7 @@
 using Foundation;
 using MediaPipeTasksVision;
 using UIKit;
+using Delegate = MediaPipeTasksCommon.Delegate;
 
 namespace ImageClassification;
 
@@ -67,11 +68,11 @@ public static class Extensions
            _ => ImageClassifierDelegate.CPU
        };
 
-    public static MPPDelegate Delegate(this ImageClassifierDelegate imageClassifierDelegate) =>
+    public static Delegate FromDelegate(this ImageClassifierDelegate imageClassifierDelegate) =>
         imageClassifierDelegate switch
         {
-            ImageClassifierDelegate.CPU => MPPDelegate.Cpu,
-            ImageClassifierDelegate.GPU => MPPDelegate.Gpu,
-            _ => MPPDelegate.Cpu
+            ImageClassifierDelegate.CPU => Delegate.Cpu,
+            ImageClassifierDelegate.GPU => Delegate.Gpu,
+            _ => Delegate.Cpu
         };
 }

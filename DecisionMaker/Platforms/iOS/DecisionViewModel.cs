@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Foundation;
 using MediaPipeTasksDecision;
-using ObjCRuntime;
 
 namespace DecisionMaker;
 
@@ -91,7 +90,6 @@ public struct PolymorphicQuestionType
 // criteria, and 2-3 concrete examples to guide calibrated scoring.
 public struct DecisionOptionItem
 {
-    public NSUuid Id = new NSUuid();
     public string Label;
     public string Description;
     public string Examples;

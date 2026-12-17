@@ -3,23 +3,24 @@ using CoreAnimation;
 using CoreFoundation;
 using Foundation;
 using MediaPipeTasksAudio;
+using MediaPipeTasksCommon;
 
 namespace AudioClassification;
 
 public interface IAudioClassifierHelperDelegate
 {
     void DidFinishClassification(AudioClassifierHelper helper,
-        List<MPPCategory> categories, double inferenceTime);
+        List<ResultCategory> categories, double inferenceTime);
     void DidFailWithError(AudioClassifierHelper helper,
         NSError error);
 }
 
-public class AudioClassifierHelper : MPPAudioClassifierStreamDelegate
+public class AudioClassifierHelper : NSObject
 {
     public IAudioClassifierHelperDelegate Delegate;
 
-    MPPAudioClassifier audioClassifier;
-    MPPAudioRecord audioRecord;
+    AudioClassifier audioClassifier;
+    AudioRecord audioRecord;
     NSTimer timer;
 
     string modelPath;
@@ -38,7 +39,8 @@ public class AudioClassifierHelper : MPPAudioClassifierStreamDelegate
 
     public void StartLiveClassification()
     {
-        AVAudioApplication.RequestRecordPermission((granted) =>
+        var session = AVAudioSession.SharedInstance();
+        session.RequestRecordPermission((granted) =>
         {
             if (!granted)
             {
@@ -53,46 +55,41 @@ public class AudioClassifierHelper : MPPAudioClassifierStreamDelegate
 
         DispatchQueue.MainQueue.DispatchAsync(() =>
         {
-            var session = AVAudioSession.SharedInstance();
-            session.SetCategory(AVAudioSessionCategory.PlayAndRecord,
-                mode: AVAudioSessionMode.Default,
-                options: AVAudioSessionCategoryOptions.DefaultToSpeaker | AVAudioSessionCategoryOptions.AllowBluetooth);
-            session.SetActive(true, outError: out NSError error);
-
-            if (error == null)
+            try
             {
-                var options = new MPPAudioClassifierOptions();
-                options.BaseOptions.ModelAssetPath = this.modelPath;
-                options.RunningMode = MPPAudioRunningMode.Stream;
+                session.SetCategory(AVAudioSessionCategory.PlayAndRecord,
+                    mode: AVAudioSessionMode.Default,
+                    options: AVAudioSessionCategoryOptions.DefaultToSpeaker | AVAudioSessionCategoryOptions.AllowBluetooth);
+                session.SetActive(true, outError: out NSError error);
+                if (error != null)
+                    throw new NSErrorException(error);
+                
+                var options = new AudioClassifierOptions();
+                var baseOptions = new BaseOptions();
+                baseOptions.ModelAssetPath = this.modelPath;
+                options.BaseOptions = baseOptions;
+                options.RunningMode = AudioRunningMode.AudioStream;
                 options.ScoreThreshold = this.ScoreThreshold;
                 options.MaxResults = this.MaxResults;
-                options.AudioClassifierStreamDelegate = this;
+                options.AudioStreamResultHandler = new((result) =>
+                    DidFinishClassification(audioClassifier, result: result.Success, timestampInMilliseconds: 0, error: null));
 
-                this.audioClassifier = new MPPAudioClassifier(options: options, out error);
+                this.audioClassifier = new AudioClassifier(options: options);
 
-                if (error == null)
-                {
-                    var format = new MPPAudioDataFormat(channelCount: (nuint)this.channelCount, sampleRate: this.sampleRate);
-                    var bufferLength = (nuint) this.sampleRate * 2;
-                    this.audioRecord = new MPPAudioRecord(format: format, bufferSize: bufferLength, error: out error);
+                var format = new AudioDataFormat(channelCount: (nint)this.channelCount, sampleRate: this.sampleRate);
+                var bufferLength = (nint) this.sampleRate * 2;
+                this.audioRecord = new AudioRecord(audioDataFormat: format, bufferLength: bufferLength);
 
-                    if (error == null)
-                    {
-                        this.audioRecord?.StartRecordingWithError(out error);
+                this.audioRecord?.StartRecording();
 
-                        if (error == null)
-                        {
-                            // Classify audio every 500ms
-                            this.timer = NSTimer.CreateScheduledTimer(interval: 0.5, repeats: true, (_) => {
-                                this.ClassifyAsync();
-                            });
-                        }
-                    }
-                }
+                // Classify audio every 500ms
+                this.timer = NSTimer.CreateScheduledTimer(interval: 0.5, repeats: true, (_) => {
+                    this.ClassifyAsync();
+                });
             }
-            if (error != null)
+            catch (NSErrorException error)
             {
-                this.Delegate?.DidFailWithError(this, error: error);
+                this.Delegate?.DidFailWithError(this, error: error.Error);
             }
       });
     }
@@ -100,21 +97,22 @@ public class AudioClassifierHelper : MPPAudioClassifierStreamDelegate
     private void ClassifyAsync()
     {
         if (audioRecord == null || audioClassifier == null) return;
-        var audioFormat = new MPPAudioDataFormat(
-            channelCount: (nuint)channelCount, sampleRate: sampleRate);
-        var sampleCount = (nuint)(sampleRate * 0.975);
-        var audioData = new MPPAudioData(format: audioFormat, sampleCount: sampleCount);
-        audioData.LoadAudioRecord(audioRecord: audioRecord, error: out NSError error);
-        if (error == null)
+        try
         {
+            var audioFormat = new AudioDataFormat(
+                channelCount: (nint)channelCount, sampleRate: sampleRate);
+            var sampleCount = (nint)(sampleRate * 0.975);
+            var audioData = new AudioData(format: audioFormat, sampleCount: sampleCount);
+            audioData.Load(audioRecord: audioRecord);
+
             lastInferenceStartTime = CAAnimation.CurrentMediaTime();
             var timestamp = (int)(CAAnimation.CurrentMediaTime() * 1000);
-            audioClassifier.ClassifyAsyncAudioBlock(
-                audioBlock: audioData, timestampInMilliseconds: timestamp, error: out error);
+            audioClassifier.ClassifyAsync(
+                audioBlock: audioData, timestampInMilliseconds: timestamp);
         }
-        if (error != null)
+        catch (NSErrorException error)
         {
-            Delegate?.DidFailWithError(this, error: error);
+            Delegate?.DidFailWithError(this, error: error.Error);
         }
     }
 
@@ -123,27 +121,26 @@ public class AudioClassifierHelper : MPPAudioClassifierStreamDelegate
         timer?.Invalidate();
         timer = null;
 
-        NSError error = null;
-        audioRecord?.StopWithError(error: out error);
-        audioRecord = null;
-        if (error == null)
+        try
         {
-            audioClassifier?.CloseWithError(error: out error);
+            audioRecord?.Stop();
+            audioRecord = null;
+            audioClassifier?.Close();
             audioClassifier = null;
             AVAudioSession.SharedInstance().SetActive(false,
                 options: AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation);
         }
-        if (error != null)
+        catch (NSErrorException error)
         {
-            Console.WriteLine("Error stopping audio classification: " + error);
+            Console.WriteLine($"Error stopping audio classification: {error}");
         }
     }
 
     // MARK: - AudioClassifierStreamDelegate
 
-    override public void DidFinishClassificationWithResult(
-        MPPAudioClassifier audioClassifier,
-        MPPAudioClassifierResult result,
+    public void DidFinishClassification(
+        AudioClassifier audioClassifier,
+        AudioClassifierResult result,
         nint timestampInMilliseconds,
         NSError error)
     {
@@ -155,12 +152,12 @@ public class AudioClassifierHelper : MPPAudioClassifierStreamDelegate
         }
 
         var inferenceTime = (CAAnimation.CurrentMediaTime() - lastInferenceStartTime) * 1000.0;
-        var categories = new List<MPPCategory>();
+        var categories = new List<ResultCategory>();
         var classificationResult = result?.ClassificationResults[0];
         if (classificationResult != null)
         {
             var head = classificationResult.Classifications[0];
-            categories = new List<MPPCategory>(head.Categories);
+            categories = new List<ResultCategory>(head.Categories);
         }
 
         DispatchQueue.MainQueue.DispatchAsync(()=>

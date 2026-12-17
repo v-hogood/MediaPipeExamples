@@ -53,7 +53,7 @@ public partial class ViewController: UIViewController
     private DispatchQueue retrieverQueue = new(
         label: "com.google.mediapipe.examples.semanticretriever.engine");
 
-    private MPPRetrievalResult[] results = [];
+    private RetrievalResult[] results = [];
 
     // True while the model is loading, indexing or searching.
     private bool isBusy = false;
@@ -584,9 +584,9 @@ public partial class ViewController : IUITableViewDataSource, IUITableViewDelega
         var result = results[indexPath.Row];
         cell.Configure(
             rank: indexPath.Row + 1,
-            recordId: result.RecordId,
+            recordId: result.Id,
             score: result.Score,
-            image: Thumbnail(name: result.RecordId));
+            image: Thumbnail(name: result.Id));
         return cell;
     }
 }

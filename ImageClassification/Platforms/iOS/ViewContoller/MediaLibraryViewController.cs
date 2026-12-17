@@ -3,7 +3,7 @@ using AVKit;
 using CoreFoundation;
 using CoreMedia;
 using Foundation;
-using MediaPipeTasksVision;
+using MediaPipeTasksCommon;
 using MobileCoreServices;
 using ObjCRuntime;
 using UIKit;
@@ -224,7 +224,7 @@ partial class MediaLibraryViewController : IUIImagePickerControllerDelegate, IUI
                 imageEmptyLabel.Hidden = false;
                 return;
             }
-            ClearAndInitializeImageClassifierService(runningMode: MPPRunningMode.Video);
+            ClearAndInitializeImageClassifierService(runningMode: VisionRunningMode.Video);
             var asset = AVAsset.FromUrl(url: mediaURL);
             DispatchQueue.MainQueue.DispatchAsync(() =>
             {
@@ -263,7 +263,7 @@ partial class MediaLibraryViewController : IUIImagePickerControllerDelegate, IUI
 
             ShowProgressView();
 
-            ClearAndInitializeImageClassifierService(runningMode: MPPRunningMode.Image);
+            ClearAndInitializeImageClassifierService(runningMode: VisionRunningMode.Image);
 
             DispatchQueue.GetGlobalQueue(DispatchQualityOfService.UserInteractive).
                 DispatchAsync(() =>
@@ -285,12 +285,12 @@ partial class MediaLibraryViewController : IUIImagePickerControllerDelegate, IUI
         }
     }
   
-    void ClearAndInitializeImageClassifierService(MPPRunningMode runningMode)
+    void ClearAndInitializeImageClassifierService(VisionRunningMode runningMode)
     {
         imageClassifierService = null;
         switch (runningMode)
         {
-            case MPPRunningMode.Image:
+            case VisionRunningMode.Image:
                 imageClassifierService = ImageClassification.ImageClassifierService
                     .StillImageClassifierService(
                         model: InferenceConfigurationManager.SharedInstance.Model,
@@ -299,7 +299,7 @@ partial class MediaLibraryViewController : IUIImagePickerControllerDelegate, IUI
                         imageClassifierDelegate: InferenceConfigurationManager.SharedInstance.Delegate
                 );
                 break;
-            case MPPRunningMode.Video:
+            case VisionRunningMode.Video:
                 imageClassifierService = ImageClassification.ImageClassifierService
                     .VideoClassifierService(
                         model: InferenceConfigurationManager.SharedInstance.Model,
@@ -367,17 +367,16 @@ partial class MediaLibraryViewController : IUIImagePickerControllerDelegate, IUI
     }
 }
 
-public partial class MediaLibraryViewController : ImageClassifierServiceVideoDelegate
+public partial class MediaLibraryViewController : IImageClassifierServiceVideoDelegate
 {
-    public void ImageClassifierService(
+    public void DidFinishClassificationOnVideoFrame(
         ImageClassifierService imageClassifierService,
-        int index,
-        NSError error)
+        int index)
     {
         progressView.ObservedProgress.CompletedUnitCount = index + 1;
     }
   
-    public void ImageClassifierService(
+    public void WillBeginClassification(
         ImageClassifierService imageClassifierService,
         int totalframeCount)
     {

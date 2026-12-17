@@ -218,9 +218,9 @@ partial class CameraViewController : CameraFeedServiceDelegate
     }
 }
 
-partial class CameraViewController : ImageClassifierServiceLiveStreamDelegate
+partial class CameraViewController : IImageClassifierServiceLiveStreamDelegate
 {
-    public void ImageClassifierService(ImageClassifierService imageClassifierService, ResultBundle? result, NSError error)
+    public void DidFinishClassification(ImageClassifierService imageClassifierService, ResultBundle? result, NSError error)
     {
         DispatchQueue.MainQueue.DispatchAsync(() =>
             this.InferenceResultDeliveryDelegate?.DidPerformInference(result: result));

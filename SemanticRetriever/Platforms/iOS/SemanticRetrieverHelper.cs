@@ -1,7 +1,8 @@
 using CoreAnimation;
 using Foundation;
+using MediaPipeTasksCommon;
 using MediaPipeTasksRetrieval;
-using static MediaPipeTasksRetrieval.Constants;
+using Delegate = MediaPipeTasksCommon.Delegate;
 
 namespace SemanticRetriever;
 
@@ -15,6 +16,11 @@ namespace SemanticRetriever;
 //
 // This class is not thread safe: callers must serialize access (see the serial queue in
 // `ViewController`).
+public class IUniversalEmbedder : UniversalEmbedder, IEmbeddingProvider
+{
+    public IUniversalEmbedder(UniversalEmbedderOptions options) : base(options) { }
+}
+
 public class SemanticRetrieverHelper
 {
     // Name of the EmbeddingGemma V2 model bundled with the app.
@@ -23,8 +29,8 @@ public class SemanticRetrieverHelper
 
     private const string databaseName = "semantic_db.sqlite";
 
-    private MPPUniversalEmbedder universalEmbedder;
-    private MPPSemanticRetriever semanticRetriever;
+    private IUniversalEmbedder universalEmbedder;
+    private MediaPipeTasksRetrieval.SemanticRetriever semanticRetriever;
     private bool currentlyOnGPU = false;
 
     // True once a vector store has been opened and the helper can accept work.
@@ -53,23 +59,22 @@ public class SemanticRetrieverHelper
         if (modelPath == null)
             throw HelperError.ModelNotFound;
 
-        var options = new MPPUniversalEmbedderOptions();
-        options.BaseOptions.ModelAssetPath = modelPath;
+        var options = new UniversalEmbedderOptions();
+        var baseOptions = new BaseOptions();
+        baseOptions.ModelAssetPath = modelPath;
+        options.BaseOptions = baseOptions;
         // Delegates are per-modality: the text tower encodes queries, the vision tower encodes images.
         // Both are pushed onto the same accelerator here.
-        var del = useGPU ? MPPDelegate.Gpu : MPPDelegate.Cpu;
+        var del = useGPU ? Delegate.Gpu: Delegate.Cpu;
         options.TextDelegate = del;
         options.VisionDelegate = del;
-        options.CacheDir =
+        options.CacheDirectory =
             NSFileManager.DefaultManager.GetUrls(directory: NSSearchPathDirectory.CachesDirectory, domains: NSSearchPathDomain.User)[0].Path;
         // Embeddings are unit length, so a dot product is the cosine similarity.
         options.L2Normalize = true;
 
         var startedAt = CAAnimation.CurrentMediaTime();
-        universalEmbedder = new MPPUniversalEmbedder(options: options,
-            out NSError error);
-        if (error != null)
-            throw new HelperError(error.LocalizedDescription);
+        universalEmbedder = new(options: options);
         currentlyOnGPU = useGPU;
         Console.WriteLine(
             string.Format(
@@ -89,19 +94,13 @@ public class SemanticRetrieverHelper
         // embedder untouched — which is exactly what we want here.
         semanticRetriever = null;
 
-        var vectorStore = new MPPSqliteVectorStore(
+        var vectorStore = new SqliteVectorStore(
             databasePath: databasePath,
-            embeddingDimension: MPPSemanticRetrieverDefaultEmbeddingDimension);
-        var components = new MPPSemanticRetrieverComponents(
-            vectorStore: vectorStore, chunker: null, providers: [embedder],
-            out NSError error);
-        if (error != null)
-            throw new HelperError(error.LocalizedDescription);
+            embeddingDimension: MediaPipeTasksRetrieval.SemanticRetriever.DefaultEmbeddingDimension);
+        var components = new SemanticRetrieverComponents(
+            vectorStore: vectorStore, chunker: null, providers: [embedder]);
 
-        semanticRetriever = new MPPSemanticRetriever(components: components,
-            out error);
-        if (error != null)
-            throw new HelperError(error.LocalizedDescription);
+        semanticRetriever = new MediaPipeTasksRetrieval.SemanticRetriever(components: components);
         Console.WriteLine("Opened SQLite vector store at " + databasePath);
     }
 
@@ -109,29 +108,21 @@ public class SemanticRetrieverHelper
     // database file out from under a live store.
     public void Clear()
     {
-        semanticRetriever.DeleteAllRecordsWithError(out NSError error);
-        if (error != null)
-            throw new HelperError(error.LocalizedDescription);
+        semanticRetriever.DeleteAllRecords();
     }
 
     public void EmbedImage(string id, string path)
     {
         if (semanticRetriever == null)
             throw HelperError.StoreNotOpen;
-        semanticRetriever.InsertImageWithId(recordId: id, filePath: path,
-            out NSError error);
-        if (error != null)
-            throw new HelperError(error.LocalizedDescription);
+        semanticRetriever.InsertImage(id: id, filePath: path);
     }
 
-    public MPPRetrievalResult[] SearchImages(string query, int limit = 5)
+    public RetrievalResult[] SearchImages(string query, int limit = 5)
     {
         if (semanticRetriever == null)
             throw HelperError.StoreNotOpen;
-        var result = semanticRetriever.RetrieveWithText(queryText: query, topK: limit,
-            out NSError error);
-        if (error != null)
-            throw new HelperError(error.LocalizedDescription);
+        var result = semanticRetriever.Retrieve(text: query, limit: limit).ToArray();
         return result;
     }
 

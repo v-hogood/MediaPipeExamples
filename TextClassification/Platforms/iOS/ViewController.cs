@@ -1,6 +1,6 @@
 ﻿using CoreFoundation;
 using Foundation;
-using MediaPipeTasksText;
+using MediaPipeTasksCommon;
 using ObjCRuntime;
 using UIKit;
 using static TextClassification.TextClassifierHelper;
@@ -12,7 +12,7 @@ public partial class ViewController : UIViewController
     public ViewController(NativeHandle handle) : base(handle) { }
 
     TextClassifierHelper textClassifier;
-    MPPCategory[] categories;
+    ResultCategory[] categories;
 
     DispatchQueue backgroundQueue = new("com.google.mediapipe.textclassification",
         new DispatchQueue.Attributes() { QualityOfService = DispatchQualityOfService.UserInteractive });
@@ -48,7 +48,7 @@ public partial class ViewController : UIViewController
             DispatchQueue.MainQueue.DispatchAsync(() =>
             {
                 var inferenceTime = new NSDate().SecondsSinceReferenceDate - timeStart.SecondsSinceReferenceDate;
-                this.categories = categories;
+                this.categories = categories.ToArray();
                 this.inferenceTimeLabel.Text = string.Format("{0:0.00}ms", inferenceTime * 1000);
                 this.tableView.ReloadData();
 

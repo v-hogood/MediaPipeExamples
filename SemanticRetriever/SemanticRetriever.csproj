@@ -20,7 +20,7 @@
     <ApplicationVersion>1</ApplicationVersion>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">17.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">28.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -28,10 +28,10 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <PackageReference Include="MediaPipeTasksRetrieval.Android" Version="1.2.3" />
+    <PackageReference Include="MediaPipeTasksRetrieval.Android" Version="1.3.0" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-    <PackageReference Include="MediaPipeTasksRetrieval.iOS" Version="1.2.3" />
+    <PackageReference Include="MediaPipeTasksRetrieval.iOS" Version="1.3.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -39,7 +39,7 @@
     <MauiAsset Include="Resources\Raw\*.litertlm" LogicalName="%(Filename).litertlm" />
   </ItemGroup>
 
-  <Target Name="DownloadFiles" BeforeTargets="BeforeBuild">
+  <Target Name="DownloadFiles" BeforeTargets="BeforeBuild" Condition="!Exists('Resources/Raw/embeddinggemma-2-text-vision-440m.litertlm')">
     <DownloadFile SourceUrl="https://huggingface.co/litert-community/embeddinggemma-2-text-vision-440m-litert-lm/resolve/main/embeddinggemma-2-text-vision-440m.litertlm" DestinationFolder="Resources/Raw" />
   </Target>
 </Project>

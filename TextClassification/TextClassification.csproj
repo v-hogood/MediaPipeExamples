@@ -20,7 +20,7 @@
     <ApplicationVersion>1</ApplicationVersion>
 
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">28.0</SupportedOSPlatformVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
@@ -28,17 +28,17 @@
   </PropertyGroup>
 
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <PackageReference Include="MediaPipeTasksText.Android" Version="1.2.3" />
+    <PackageReference Include="MediaPipeTasksText.Android" Version="1.3.0" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
-    <PackageReference Include="MediaPipeTasksText.iOS" Version="1.2.3" />
+    <PackageReference Include="MediaPipeTasksText.iOS" Version="1.3.0" />
   </ItemGroup>
 
   <ItemGroup>
     <MauiAsset Include="Resources\Raw\*.tflite" LogicalName="%(Filename).tflite" />
   </ItemGroup>
 
-  <Target Name="DownloadFiles" BeforeTargets="BeforeBuild">
+  <Target Name="DownloadFiles" BeforeTargets="BeforeBuild" Condition="!Exists('Resources/Raw/bert_classifier.tflite')">
     <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/text_classifier/bert_classifier/float32/1/bert_classifier.tflite" DestinationFolder="Resources/Raw" DestinationFileName="mobilebert.tflite" />
     <DownloadFile SourceUrl="https://storage.googleapis.com/mediapipe-models/text_classifier/average_word_classifier/float32/1/average_word_classifier.tflite" DestinationFolder="Resources/Raw" DestinationFileName="wordvec.tflite" />
   </Target>

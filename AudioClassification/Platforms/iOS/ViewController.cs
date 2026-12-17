@@ -1,5 +1,6 @@
 using Foundation;
 using MediaPipeTasksAudio;
+using MediaPipeTasksCommon;
 using ObjCRuntime;
 using UIKit;
 
@@ -18,7 +19,7 @@ public class ViewController : UIViewController, IUITableViewDataSource, IUITable
     private UITableView resultsTableView = new();
 
     private AudioClassifierHelper helper;
-    private List<MPPCategory> categories = new();
+    private List<ResultCategory> categories = new();
     private bool isRecording = false;
 
     override public void ViewDidLoad()
@@ -216,7 +217,7 @@ public class ViewController : UIViewController, IUITableViewDataSource, IUITable
 
     public void DidFinishClassification(
         AudioClassifierHelper helper,
-        List<MPPCategory> categories,
+        List<ResultCategory> categories,
         double inferenceTime)
     {
         this.categories = categories;

@@ -3,6 +3,7 @@ using CoreFoundation;
 using CoreGraphics;
 using CoreMedia;
 using Foundation;
+using MediaPipeTasksCommon;
 using MediaPipeTasksVision;
 using UIKit;
 
@@ -11,33 +12,32 @@ namespace ImageClassification;
 //
 // This protocol must be adopted by any class that wants to get the classification results of the image classifier in live stream mode.
 //
-public interface ImageClassifierServiceLiveStreamDelegate
+public interface IImageClassifierServiceLiveStreamDelegate
 {
-    void ImageClassifierService(ImageClassifierService imageClassifierService,
-                                ResultBundle? result,
-                                NSError error);
+    void DidFinishClassification(ImageClassifierService imageClassifierService,
+                                 ResultBundle? result,
+                                 NSError error);
 }
 
 //
 // This protocol must be adopted by any class that wants to take appropriate actions during  different stages of image classification on videos.
 //
-public interface ImageClassifierServiceVideoDelegate
+public interface IImageClassifierServiceVideoDelegate
 {
-    void ImageClassifierService(ImageClassifierService imageClassifierService,
-                                int index,
-                                NSError error);
-    void ImageClassifierService(ImageClassifierService imageClassifierService,
-                                int totalFrameCount);
+    void DidFinishClassificationOnVideoFrame(ImageClassifierService imageClassifierService,
+                                             int index);
+    void WillBeginClassification(ImageClassifierService imageClassifierService,
+                                 int totalFrameCount);
 }
 
 // Initializes and calls the MediaPipe APIs for classification.
-public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
+public class ImageClassifierService
 {
-    ImageClassifierServiceLiveStreamDelegate liveStreamDelegate;
-    ImageClassifierServiceVideoDelegate videoDelegate;
+    IImageClassifierServiceLiveStreamDelegate liveStreamDelegate;
+    IImageClassifierServiceVideoDelegate videoDelegate;
 
-    MPPImageClassifier imageClassifier;
-    private MPPRunningMode runningMode;
+    ImageClassifier imageClassifier;
+    private VisionRunningMode runningMode;
     private float scoreThreshold;
     private int maxResult;
     private string modelPath;
@@ -47,7 +47,7 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
         Model model,
         float scoreThreshold,
         int maxResult,
-        MPPRunningMode runningMode,
+        VisionRunningMode runningMode,
         ImageClassifierDelegate imageClassifierDelegate)
     {
         modelPath = model.ModelPath();
@@ -62,19 +62,24 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
 
     private void CreateImageClassifier()
     {
-        var imageClassifierOptions = new MPPImageClassifierOptions();
+        var imageClassifierOptions = new ImageClassifierOptions();
         imageClassifierOptions.RunningMode = runningMode;
         imageClassifierOptions.ScoreThreshold = scoreThreshold;
         imageClassifierOptions.MaxResults = maxResult;
-        imageClassifierOptions.BaseOptions.ModelAssetPath = modelPath;
-        imageClassifierOptions.BaseOptions.Delegate = imageClassifierDelegate.Delegate();
-        if (runningMode == MPPRunningMode.LiveStream)
+        var baseOptions = new BaseOptions();
+        baseOptions.ModelAssetPath = modelPath;
+        baseOptions.Delegate = imageClassifierDelegate.FromDelegate();
+        imageClassifierOptions.BaseOptions = baseOptions;
+        if (runningMode == VisionRunningMode.LiveStream)
         {
-            imageClassifierOptions.ImageClassifierLiveStreamDelegate = this;
+            imageClassifierOptions.LiveStreamResultHandler = new((result, timestamp) =>
+                DidFinishClassification(imageClassifier, result: result.Success, timestampInMilliseconds: timestamp, error: null));
         }
-        NSError error;
-        imageClassifier = new(options: imageClassifierOptions, error: out error);
-        if (error != null)
+        try
+        {
+            imageClassifier = new(options: imageClassifierOptions);
+        }
+        catch (NSErrorException error)
         {
             Console.WriteLine(error);
         }
@@ -84,14 +89,14 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
         Model model,
         float scoreThreshold,
         int maxResult,
-        ImageClassifierServiceVideoDelegate videoDelegate,
+        IImageClassifierServiceVideoDelegate videoDelegate,
         ImageClassifierDelegate imageClassifierDelegate)
     {
         var imageClassifierService = new ImageClassifierService(
             model: model,
             scoreThreshold: scoreThreshold,
             maxResult: maxResult,
-            runningMode: MPPRunningMode.Video,
+            runningMode: VisionRunningMode.Video,
             imageClassifierDelegate: imageClassifierDelegate);
         imageClassifierService.videoDelegate = videoDelegate;
 
@@ -102,14 +107,14 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
         Model model,
         float scoreThreshold,
         int maxResult,
-        ImageClassifierServiceLiveStreamDelegate liveStreamDelegate,
+        IImageClassifierServiceLiveStreamDelegate liveStreamDelegate,
         ImageClassifierDelegate imageClassifierDelegate)
     {
         var imageClassifierService = new ImageClassifierService(
             model: model,
             scoreThreshold: scoreThreshold,
             maxResult: maxResult,
-            runningMode: MPPRunningMode.LiveStream,
+            runningMode: VisionRunningMode.LiveStream,
             imageClassifierDelegate: imageClassifierDelegate);
         imageClassifierService.liveStreamDelegate = liveStreamDelegate;
 
@@ -126,30 +131,40 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
             model: model,
             scoreThreshold: scoreThreshold,
             maxResult: maxResult,
-            runningMode: MPPRunningMode.Image,
+            runningMode: VisionRunningMode.Image,
             imageClassifierDelegate: imageClassifierDelegate);
 
         return imageClassifierService;
     }
 
+    // MARK: - Classification Methods for Different Modes
     //
     // This method return ImageClassifierResult and infrenceTime when receive an image
     //
     public ResultBundle? Classify(UIImage image)
     {
-        NSError error;
-        var mppImage = new MPPImage(image: image, error: out error);
-        if (mppImage == null)
+        MPImage mpImage;
+        try
+        {
+            mpImage = new MPImage(uiImage: image);
+        }
+        catch (NSErrorException)
+        {
             return null;
-        var startDate = new NSDate();
-        var result = imageClassifier?.ClassifyImage(image: mppImage, error: out error);
-        if (error != null)
+        }
+        Console.WriteLine(mpImage.Orientation);
+        try
+        {
+            var startDate = new NSDate();
+            var result = imageClassifier?.Classify(image: mpImage);
+            var inferenceTime = new NSDate().GetSecondsSince(startDate) * 1000;
+            return new() { inferenceTime = inferenceTime, imageClassifierResults = new[] { result } };
+        }
+        catch (NSErrorException error)
         {
             Console.WriteLine(error);
             return null;
         }
-        var inferenceTime = new NSDate().GetSecondsSince(startDate) * 1000;
-        return new() { inferenceTime = inferenceTime, imageClassifierResults = new[] { result } };
     }
 
     public void ClassifyAsync(
@@ -157,16 +172,16 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
         UIImageOrientation orientation,
         nint timeStamp)
     {
-        NSError error;
-        var image = new MPPImage(sampleBuffer: sampleBuffer, orientation: orientation,
-            error: out error);
-        if (image == null)
-            return;
-        imageClassifier?.ClassifyAsyncImage(image: image, timestampInMilliseconds: timeStamp,
-            error: out error);
-        if (error != null)
+        MPImage image;
+        try
+        {
+            image = new MPImage(sampleBuffer: sampleBuffer, orientation: orientation);
+            imageClassifier?.ClassifyAsync(image: image, timestampInMilliseconds: timeStamp);
+        }
+        catch (NSErrorException error)
         {
             Console.WriteLine(error);
+            return;
         }
         sampleBuffer.Dispose();
         // https://stackoverflow.com/questions/30850676/avcaptureoutput-didoutputsamplebuffer-stops-getting-called
@@ -184,7 +199,7 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
 
         var frameCount = (int)(durationInMilliseconds / inferenceIntervalInMilliseconds);
         DispatchQueue.MainQueue.DispatchAsync(() =>
-            videoDelegate?.ImageClassifierService(this, totalFrameCount: frameCount));
+            videoDelegate?.WillBeginClassification(this, totalFrameCount: frameCount));
 
         var imageClassifierResultTuple = ClassifyObjectsInFramesGenerated(
             assetGenerator: assetGenerator,
@@ -207,12 +222,12 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
         return generator;
     }
 
-    private (MPPImageClassifierResult[], CGSize) ClassifyObjectsInFramesGenerated(
+    private (ImageClassifierResult[], CGSize) ClassifyObjectsInFramesGenerated(
         AVAssetImageGenerator assetGenerator,
         int frameCount,
         double inferenceIntervalMs)
     {
-        var imageClassifierResults = new MPPImageClassifierResult[frameCount];
+        var imageClassifierResults = new ImageClassifierResult[frameCount];
         var videoSize = CGSize.Empty;
 
         for (int i = 0; i < frameCount; i++)
@@ -235,32 +250,35 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
             var uiImage = new UIImage(cgImage: image);
             videoSize = uiImage.Size;
 
-            var result = imageClassifier?.ClassifyVideoFrame(
-                image: new(image: uiImage, error: out error),
-                timestampInMilliseconds: timestampMs,
-                error: out error);
-            if (error != null)
+            try
             {
-                Console.WriteLine(error);
-                return (imageClassifierResults, videoSize);
+                var result = imageClassifier?.Classify(
+                    videoFrame: new(uiImage: uiImage),
+                    timestampInMilliseconds: timestampMs);
+                imageClassifierResults[i] = result;
+                DispatchQueue.MainQueue.DispatchAsync(() =>
+                    videoDelegate?.DidFinishClassificationOnVideoFrame(this, index: i));
             }
-            imageClassifierResults[i] = result;
-            DispatchQueue.MainQueue.DispatchAsync(() =>
-                videoDelegate?.ImageClassifierService(this, index: i, error: error));
+            catch (NSErrorException ex)
+            {
+                Console.WriteLine(ex);
+            }
+            return (imageClassifierResults, videoSize);
         }
 
         return (imageClassifierResults, videoSize);
     }
 
-    override public void DidFinishClassificationWithResult(
-        MPPImageClassifier imageClassifier,
-        MPPImageClassifierResult result,
+    // MARK: - ImageClassifierLiveStreamDelegate
+    public void DidFinishClassification(
+        ImageClassifier imageClassifier,
+        ImageClassifierResult result,
         IntPtr timestampInMilliseconds,
         NSError error)
     {
         if (result == null)
         {
-            liveStreamDelegate?.ImageClassifierService(this, result: null, error: error);
+            liveStreamDelegate?.DidFinishClassification(this, result: null, error: error);
             return;
         }
 
@@ -269,7 +287,7 @@ public class ImageClassifierService : MPPImageClassifierLiveStreamDelegate
             inferenceTime = new NSDate().SecondsSince1970 * 1000 - (double)timestampInMilliseconds,
             imageClassifierResults = new[] { result }
         };
-        liveStreamDelegate?.ImageClassifierService(this, result: resultBundle, error: null);
+        liveStreamDelegate?.DidFinishClassification(this, result: resultBundle, error: null);
     }
 }
 
@@ -279,6 +297,6 @@ public struct ResultBundle
 {
     public ResultBundle() { }
     public double inferenceTime;
-    public MPPImageClassifierResult[] imageClassifierResults;
+    public ImageClassifierResult[] imageClassifierResults;
     public CGSize size = CGSize.Empty;
 }
